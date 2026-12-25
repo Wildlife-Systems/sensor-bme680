@@ -16,6 +16,7 @@ written in C.
 
 ```bash
 make
+make test    # needs no sensor
 ```
 
 ## Installing
@@ -134,7 +135,9 @@ The four readings are `bme680_temperature` (Celsius), `bme680_humidity`
 (percentage), `bme680_pressure` (hPa) and `bme680_gas_resistance` (Ohms, which
 measures `resistance`). A reading that could not be taken has a null `value`
 and the reason in `error`. The `config` object carries the calibration
-parameters used for the measurement.
+parameters used for the measurement. For gas it also carries `heater_stable`:
+false means the sensor's heater did not reach a stable temperature, so the
+resistance is less trustworthy.
 
 ## Requirements
 

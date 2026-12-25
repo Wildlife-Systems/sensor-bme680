@@ -1,3 +1,29 @@
+sensor-bme680 (2.3.1) stable; urgency=medium
+
+  * Correct the pressure reading. It was worked out with the BME280's formula,
+    which scales three of the BME680's calibration values differently and
+    leaves out a fourth, par_p10. With the calibration values in the new test
+    it read 1 to 15 hPa low; the error differs between sensors and varies
+    with temperature and pressure. Pressure records will step when a node is
+    upgraded. Temperature, humidity and gas resistance are not affected.
+    Earlier readings can be corrected: each carries the calibration it was
+    worked out from, par_p10 and t_fine included, in its config field
+  * A sensor whose calibration cannot be read in full is reported as failed,
+    with "Failed to read calibration" in the error field. The result of these
+    reads was ignored, so an I2C fault during one gave wrong values with no
+    error
+  * A gas measurement that the sensor itself marks as invalid is reported as
+    failed, with the reason in the error field. It was published as a reading
+    of 0 Ohms. The other three measurements of the same read are unaffected
+  * The config field of a gas reading gains heater_stable, true or false: the
+    sensor's own report of whether its heater reached a stable temperature. A
+    reading taken with an unstable heater is still published
+  * Add "make test", which needs no sensor: it checks the pressure calculation
+    against values from Bosch's BME68x formula, and that failed calibration
+    reads and invalid gas measurements are noticed. Package builds run it
+
+ -- Ed Baker <ed@ebaker.me.uk>  Fri, 25 Dec 2026 13:15:00 +0000
+
 sensor-bme680 (2.3.0) stable; urgency=medium
 
   * The example configuration is a plain JSON file, examples/bme680.json,

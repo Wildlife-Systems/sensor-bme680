@@ -33,42 +33,45 @@ int bme680_init(int i2c_fd, struct bme680_calib_data *calib) {
     if (read(i2c_fd, &id, 1) != 1) return -1;
     if (id != 0x61) return -2; // BME680 chip ID
 
-    // 2. Read all calibration data (see BME680 datasheet Table 18)
+    // 2. Read all calibration data (see BME680 datasheet Table 18). Every
+    // measurement is worked out from these, so one failed read fails them all:
+    // a wrong coefficient gives a plausible wrong value, not an obvious one.
+    int err = 0;
     // Temperature
-    i2c_read_word(i2c_fd, 0xE9, &calib->par_t1);
-    uint16_t t2; i2c_read_word(i2c_fd, 0x8A, &t2); calib->par_t2 = (int16_t)t2;
-    uint8_t t3; i2c_read_byte(i2c_fd, 0x8C, &t3); calib->par_t3 = (int8_t)t3;
+    err |= i2c_read_word(i2c_fd, 0xE9, &calib->par_t1);
+    uint16_t t2 = 0; err |= i2c_read_word(i2c_fd, 0x8A, &t2); calib->par_t2 = (int16_t)t2;
+    uint8_t t3 = 0; err |= i2c_read_byte(i2c_fd, 0x8C, &t3); calib->par_t3 = (int8_t)t3;
     // Pressure
-    i2c_read_word(i2c_fd, 0x8E, &calib->par_p1);
-    uint16_t p2; i2c_read_word(i2c_fd, 0x90, &p2); calib->par_p2 = (int16_t)p2;
-    uint8_t p3; i2c_read_byte(i2c_fd, 0x92, &p3); calib->par_p3 = (int8_t)p3;
-    uint16_t p4; i2c_read_word(i2c_fd, 0x94, &p4); calib->par_p4 = (int16_t)p4;
-    uint16_t p5; i2c_read_word(i2c_fd, 0x96, &p5); calib->par_p5 = (int16_t)p5;
-    uint8_t p6; i2c_read_byte(i2c_fd, 0x99, &p6); calib->par_p6 = (int8_t)p6;
-    uint8_t p7; i2c_read_byte(i2c_fd, 0x98, &p7); calib->par_p7 = (int8_t)p7;
-    uint16_t p8; i2c_read_word(i2c_fd, 0x9C, &p8); calib->par_p8 = (int16_t)p8;
-    uint16_t p9; i2c_read_word(i2c_fd, 0x9E, &p9); calib->par_p9 = (int16_t)p9;
-    i2c_read_byte(i2c_fd, 0xA0, &calib->par_p10);
+    err |= i2c_read_word(i2c_fd, 0x8E, &calib->par_p1);
+    uint16_t p2 = 0; err |= i2c_read_word(i2c_fd, 0x90, &p2); calib->par_p2 = (int16_t)p2;
+    uint8_t p3 = 0; err |= i2c_read_byte(i2c_fd, 0x92, &p3); calib->par_p3 = (int8_t)p3;
+    uint16_t p4 = 0; err |= i2c_read_word(i2c_fd, 0x94, &p4); calib->par_p4 = (int16_t)p4;
+    uint16_t p5 = 0; err |= i2c_read_word(i2c_fd, 0x96, &p5); calib->par_p5 = (int16_t)p5;
+    uint8_t p6 = 0; err |= i2c_read_byte(i2c_fd, 0x99, &p6); calib->par_p6 = (int8_t)p6;
+    uint8_t p7 = 0; err |= i2c_read_byte(i2c_fd, 0x98, &p7); calib->par_p7 = (int8_t)p7;
+    uint16_t p8 = 0; err |= i2c_read_word(i2c_fd, 0x9C, &p8); calib->par_p8 = (int16_t)p8;
+    uint16_t p9 = 0; err |= i2c_read_word(i2c_fd, 0x9E, &p9); calib->par_p9 = (int16_t)p9;
+    err |= i2c_read_byte(i2c_fd, 0xA0, &calib->par_p10);
     // Humidity
-    uint8_t h1_lsb, h1_msb, h2_lsb, h2_msb;
-    i2c_read_byte(i2c_fd, 0xE3, &h1_msb); i2c_read_byte(i2c_fd, 0xE2, &h1_lsb);
-    i2c_read_byte(i2c_fd, 0xE1, &h2_msb); i2c_read_byte(i2c_fd, 0xE2, &h2_lsb);
+    uint8_t h1_lsb = 0, h1_msb = 0, h2_lsb = 0, h2_msb = 0;
+    err |= i2c_read_byte(i2c_fd, 0xE3, &h1_msb); err |= i2c_read_byte(i2c_fd, 0xE2, &h1_lsb);
+    err |= i2c_read_byte(i2c_fd, 0xE1, &h2_msb); err |= i2c_read_byte(i2c_fd, 0xE2, &h2_lsb);
     calib->par_h1 = (h1_msb << 4) | (h1_lsb & 0x0F);
     calib->par_h2 = (h2_msb << 4) | (h2_lsb >> 4);
-    uint8_t h3; i2c_read_byte(i2c_fd, 0xE4, &h3); calib->par_h3 = (int8_t)h3;
-    uint8_t h4; i2c_read_byte(i2c_fd, 0xE5, &h4); calib->par_h4 = (int8_t)h4;
-    uint8_t h5; i2c_read_byte(i2c_fd, 0xE6, &h5); calib->par_h5 = (int8_t)h5;
-    uint8_t h6; i2c_read_byte(i2c_fd, 0xE7, &h6); calib->par_h6 = h6;
-    uint8_t h7; i2c_read_byte(i2c_fd, 0xE8, &h7); calib->par_h7 = (int8_t)h7;
+    uint8_t h3 = 0; err |= i2c_read_byte(i2c_fd, 0xE4, &h3); calib->par_h3 = (int8_t)h3;
+    uint8_t h4 = 0; err |= i2c_read_byte(i2c_fd, 0xE5, &h4); calib->par_h4 = (int8_t)h4;
+    uint8_t h5 = 0; err |= i2c_read_byte(i2c_fd, 0xE6, &h5); calib->par_h5 = (int8_t)h5;
+    uint8_t h6 = 0; err |= i2c_read_byte(i2c_fd, 0xE7, &h6); calib->par_h6 = h6;
+    uint8_t h7 = 0; err |= i2c_read_byte(i2c_fd, 0xE8, &h7); calib->par_h7 = (int8_t)h7;
     // Gas
-    uint8_t gh1; i2c_read_byte(i2c_fd, 0xED, &gh1); calib->par_gh1 = (int8_t)gh1;
-    uint16_t gh2; i2c_read_word(i2c_fd, 0xEB, &gh2); calib->par_gh2 = (int16_t)gh2;
-    uint8_t gh3; i2c_read_byte(i2c_fd, 0xEE, &gh3); calib->par_gh3 = (int8_t)gh3;
-    uint8_t res_heat_range, res_heat_val, range_sw_err;
-    i2c_read_byte(i2c_fd, 0x02, &res_heat_range); calib->res_heat_range = (res_heat_range & 0x30) >> 4;
-    i2c_read_byte(i2c_fd, 0x00, &res_heat_val); calib->res_heat_val = (int8_t)res_heat_val;
-    i2c_read_byte(i2c_fd, 0x04, &range_sw_err); calib->range_sw_err = (int8_t)(range_sw_err & 0xF0) >> 4;
-    return 0;
+    uint8_t gh1 = 0; err |= i2c_read_byte(i2c_fd, 0xED, &gh1); calib->par_gh1 = (int8_t)gh1;
+    uint16_t gh2 = 0; err |= i2c_read_word(i2c_fd, 0xEB, &gh2); calib->par_gh2 = (int16_t)gh2;
+    uint8_t gh3 = 0; err |= i2c_read_byte(i2c_fd, 0xEE, &gh3); calib->par_gh3 = (int8_t)gh3;
+    uint8_t res_heat_range = 0, res_heat_val = 0, range_sw_err = 0;
+    err |= i2c_read_byte(i2c_fd, 0x02, &res_heat_range); calib->res_heat_range = (res_heat_range & 0x30) >> 4;
+    err |= i2c_read_byte(i2c_fd, 0x00, &res_heat_val); calib->res_heat_val = (int8_t)res_heat_val;
+    err |= i2c_read_byte(i2c_fd, 0x04, &range_sw_err); calib->range_sw_err = (int8_t)(range_sw_err & 0xF0) >> 4;
+    return err ? BME680_ERR_CALIB : 0;
 }
 
 // Helper: calculate heater resistance register value (Bosch BME68x API reference)
@@ -93,6 +96,28 @@ static uint8_t calc_gas_wait(uint16_t dur) {
         factor++;
     }
     return (uint8_t)(dur + (factor * 64));
+}
+
+// Pressure compensation (Bosch BME68x API reference, floating-point version).
+// Not the BME280's, which looks alike but scales par_p3, par_p6 and par_p7
+// differently and has no par_p10.
+float bme680_compensate_pressure(const struct bme680_calib_data *calib, int32_t adc_press) {
+    float var1, var2, var3, pressure;
+
+    var1 = ((float)calib->t_fine / 2.0f) - 64000.0f;
+    var2 = var1 * var1 * ((float)calib->par_p6 / 131072.0f);
+    var2 = var2 + (var1 * (float)calib->par_p5 * 2.0f);
+    var2 = (var2 / 4.0f) + ((float)calib->par_p4 * 65536.0f);
+    var1 = ((((float)calib->par_p3 * var1 * var1) / 16384.0f) + ((float)calib->par_p2 * var1)) / 524288.0f;
+    var1 = (1.0f + (var1 / 32768.0f)) * (float)calib->par_p1;
+    if ((int32_t)var1 == 0) return 0.0f; // would divide by zero
+
+    pressure = 1048576.0f - (float)adc_press;
+    pressure = ((pressure - (var2 / 4096.0f)) * 6250.0f) / var1;
+    var1 = ((float)calib->par_p9 * pressure * pressure) / 2147483648.0f;
+    var2 = pressure * ((float)calib->par_p8 / 32768.0f);
+    var3 = (pressure / 256.0f) * (pressure / 256.0f) * (pressure / 256.0f) * ((float)calib->par_p10 / 131072.0f);
+    return pressure + ((var1 + var2 + var3 + ((float)calib->par_p7 * 128.0f)) / 16.0f);
 }
 
 int bme680_read_data(int i2c_fd, struct bme680_calib_data *calib, struct bme680_data *data) {
@@ -140,7 +165,8 @@ int bme680_read_data(int i2c_fd, struct bme680_calib_data *calib, struct bme680_
     if (write(i2c_fd, &reg, 1) != 1) return -1;
     if (read(i2c_fd, gas_buf, 2) != 2) return -1;
     uint16_t adc_gas_res = ((uint16_t)gas_buf[0] << 2) | (gas_buf[1] >> 6);
-    uint8_t gas_valid = (gas_buf[1] >> 5) & 0x01;
+    data->gas_valid = (gas_buf[1] >> 5) & 0x01;   // gas_valid_r
+    data->heater_stable = (gas_buf[1] >> 4) & 0x01;   // heat_stab_r
     uint8_t gas_range = gas_buf[1] & 0x0F;
 
 
@@ -154,24 +180,7 @@ int bme680_read_data(int i2c_fd, struct bme680_calib_data *calib, struct bme680_
     calib->t_fine = (int32_t)(var1 + var2);
     data->temperature = ((calib->t_fine * 5 + 128) >> 8) / 100.0f;
 
-    // Pressure compensation (Bosch datasheet 9.2.3.4)
-    int64_t var_p1, var_p2;
-    var_p1 = ((int64_t)calib->t_fine) - 128000;
-    var_p2 = var_p1 * var_p1 * (int64_t)calib->par_p6;
-    var_p2 = var_p2 + ((var_p1 * (int64_t)calib->par_p5) << 17);
-    var_p2 = var_p2 + (((int64_t)calib->par_p4) << 35);
-    var_p1 = ((var_p1 * var_p1 * (int64_t)calib->par_p3) >> 8) + ((var_p1 * (int64_t)calib->par_p2) << 12);
-    var_p1 = (((((int64_t)1) << 47) + var_p1)) * ((int64_t)calib->par_p1) >> 33;
-    float pressure = 0.0f;
-    if (var_p1 != 0) {
-        int64_t p = 1048576 - adc_press;
-        p = (((p << 31) - var_p2) * 3125) / var_p1;
-        var_p1 = (((int64_t)calib->par_p9) * (p >> 13) * (p >> 13)) >> 25;
-        var_p2 = (((int64_t)calib->par_p8) * p) >> 19;
-        p = ((p + var_p1 + var_p2) >> 8) + (((int64_t)calib->par_p7) << 4);
-        pressure = (float)p / 256.0f;
-    }
-    data->pressure = pressure;
+    data->pressure = bme680_compensate_pressure(calib, adc_press);
 
     // Humidity compensation (Bosch BME68x API reference)
     int32_t temp_scaled = ((calib->t_fine * 5) + 128) >> 8;
@@ -187,7 +196,7 @@ int bme680_read_data(int i2c_fd, struct bme680_calib_data *calib, struct bme680_
     data->humidity = (float)calc_hum / 1000.0f;
 
     // Gas resistance compensation (Bosch BME68x API reference)
-    if (gas_valid) {
+    if (data->gas_valid) {
         static const uint32_t lookupTable1[16] = {
             2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2126008810, 2147483647, 2130303777,
             2147483647, 2147483647, 2143188679, 2136746228, 2147483647, 2126008810, 2147483647, 2147483647

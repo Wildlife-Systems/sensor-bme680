@@ -49,10 +49,7 @@ typedef struct {
 } sensor_config_t;
 
 typedef struct {
-    float temperature;
-    float humidity;
-    float pressure;
-    float gas_resistance;
+    struct bme680_data data;
     char error_msg[128];
 } sensor_reading_t;
 
@@ -193,7 +190,7 @@ static int build_sensor_json(char *output, size_t output_len,
     float value, int internal, const char *sensor_id,
     const char *sensor_name, const char *error_msg, time_t timestamp,
     struct bme680_calib_data *calib, int i2c_addr,
-    const ws_location_t *location) {
+    const bool *heater_stable, const ws_location_t *location) {
 
     char config_obj[512];
     char calib_json[384];
@@ -230,6 +227,12 @@ static int build_sensor_json(char *output, size_t output_len,
         }
     }
 
+    // Gas only. Recorded rather than made an error: the resistance was
+    // measured, but with the heater at an uncertain temperature.
+    if (heater_stable) {
+        ws_json_builder_add_bool(&config, "heater_stable", *heater_stable);
+    }
+
     ws_json_builder_end(&config);
     if (ws_json_builder_get(&config)) {
         ws_sensor_json_set_config(output, output_len, config_obj);
@@ -242,13 +245,14 @@ static int build_sensor_json(char *output, size_t output_len,
 
 // Append one measurement of one sensor to the output array. The sensor_id
 // suffix is given separately because the gas reading measures "resistance" but
-// is identified as "<id>_gas_resistance".
+// is identified as "<id>_gas_resistance". heater_stable is NULL for the
+// measurements that do not use the heater, and when the sensor was not read.
 static void append_reading(ws_json_array_builder_t *out, const char *sensor_id,
                            const sensor_config_t *config, const char *sensor,
                            const char *measures, const char *id_suffix,
                            const char *unit, float value, const char *error_msg,
                            time_t timestamp, struct bme680_calib_data *calib,
-                           int i2c_addr) {
+                           int i2c_addr, const bool *heater_stable) {
     char json[2048];
     // An unknown id leaves "sensor_id":null, which records that it is
     // unknown. Dropping the reading instead would report the node as
@@ -260,7 +264,7 @@ static void append_reading(ws_json_array_builder_t *out, const char *sensor_id,
     if (build_sensor_json(json, sizeof(json), sensor, measures, unit, value,
                           config->base.internal, id, config->base.sensor_name,
                           error_msg, timestamp, calib, i2c_addr,
-                          &config->base.location) == 0) {
+                          heater_stable, &config->base.location) == 0) {
         ws_json_array_add(out, json);
     }
     free(id);
@@ -294,9 +298,11 @@ static int output_json(sensor_config_t *configs, int count, const char *filter,
         struct bme680_calib_data calib = {0};
         struct bme680_calib_data *calib_out = NULL;
         const char *error_msg = NULL;
+        const char *gas_error;
         time_t read_timestamp;
         const char *sensor_id;
         int addr;
+        int init_status;
 
         if (!ws_location_filter_matches(location_filter, configs[i].base.internal)) continue;
 
@@ -319,16 +325,27 @@ static int output_json(sensor_config_t *configs, int count, const char *filter,
             } else if (ioctl(i2c_fd, I2C_SLAVE, addr) < 0) {
                 snprintf(reading.error_msg, sizeof(reading.error_msg), "Failed to set I2C address 0x%02X", addr);
                 error_msg = reading.error_msg;
-            } else if (bme680_init(i2c_fd, &calib) != 0) {
+            } else if ((init_status = bme680_init(i2c_fd, &calib)) == BME680_ERR_CALIB) {
+                snprintf(reading.error_msg, sizeof(reading.error_msg),
+                         "Failed to read calibration of BME680 at 0x%02X", addr);
+                error_msg = reading.error_msg;
+            } else if (init_status != 0) {
                 snprintf(reading.error_msg, sizeof(reading.error_msg), "BME680 not found at 0x%02X%s", addr,
                          configs[i].i2c_addr ? " (specified in config)" : "");
                 error_msg = reading.error_msg;
-            } else if (bme680_read_data(i2c_fd, &calib, (struct bme680_data *)&reading) != 0) {
+            } else if (bme680_read_data(i2c_fd, &calib, &reading.data) != 0) {
                 snprintf(reading.error_msg, sizeof(reading.error_msg), "Failed to read sensor at 0x%02X", addr);
                 error_msg = reading.error_msg;
             } else {
                 calib_out = &calib;
             }
+        }
+
+        // The sensor can fail the gas measurement alone, leaving the other
+        // three good
+        gas_error = error_msg;
+        if (!gas_error && !reading.data.gas_valid) {
+            gas_error = "Sensor reported the gas measurement as invalid";
         }
 
         // Stamped when the value was obtained, not before the read. Every
@@ -338,19 +355,20 @@ static int output_json(sensor_config_t *configs, int count, const char *filter,
         if (wanted(filter, "temperature"))
             append_reading(&out, sensor_id, &configs[i], "bme680_temperature",
                        "temperature", "temperature", WS_UNIT_CELSIUS,
-                       reading.temperature, error_msg, read_timestamp, calib_out, addr);
+                       reading.data.temperature, error_msg, read_timestamp, calib_out, addr, NULL);
         if (wanted(filter, "humidity"))
             append_reading(&out, sensor_id, &configs[i], "bme680_humidity",
                        "humidity", "humidity", WS_UNIT_PERCENTAGE,
-                       reading.humidity, error_msg, read_timestamp, calib_out, addr);
+                       reading.data.humidity, error_msg, read_timestamp, calib_out, addr, NULL);
         if (wanted(filter, "pressure"))
             append_reading(&out, sensor_id, &configs[i], "bme680_pressure",
                        "pressure", "pressure", WS_UNIT_HPA,
-                       reading.pressure / 100.0f, error_msg, read_timestamp, calib_out, addr);
+                       reading.data.pressure / 100.0f, error_msg, read_timestamp, calib_out, addr, NULL);
         if (wanted(filter, "gas"))
             append_reading(&out, sensor_id, &configs[i], "bme680_gas_resistance",
                        "resistance", "gas_resistance", WS_UNIT_OHMS,
-                       reading.gas_resistance, error_msg, read_timestamp, calib_out, addr);
+                       reading.data.gas_resistance, gas_error, read_timestamp, calib_out, addr,
+                       calib_out ? &reading.data.heater_stable : NULL);
     }
 
     // Close I2C device once after all readings

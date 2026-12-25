@@ -1,5 +1,7 @@
 # Build artifacts
 sensor-bme680
+tests/test_compensation
+tests/test_chip
 *.o
 *.deb
 

@@ -1,4 +1,4 @@
-.TH SENSOR-BME680 1 "September 2026" "sensor-bme680 2.3.0" "WildlifeSystems"
+.TH SENSOR-BME680 1 "December 2026" "sensor-bme680 2.3.1" "WildlifeSystems"
 .SH NAME
 sensor-bme680 \- read BME680 environmental sensors
 .SH SYNOPSIS
@@ -127,7 +127,9 @@ The Unix time at which the sensor was read.
 .TP
 .B config
 The software version, the I2C address at which the sensor was read, and the
-calibration parameters used for the measurement.
+calibration parameters used for the measurement. For gas, also
+\fBheater_stable\fR: false if the sensor's heater did not reach a stable
+temperature, which makes the resistance less trustworthy.
 .PP
 The \fBnode_id\fR and \fBdeployment_id\fR fields are left null and are filled
 in by

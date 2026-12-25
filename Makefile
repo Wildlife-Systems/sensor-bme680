@@ -18,8 +18,9 @@ SRCDIR = src
 TARGET = sensor-bme680
 SOURCES = $(SRCDIR)/main.c $(SRCDIR)/bme680.c
 HEADERS = $(SRCDIR)/bme680.h
+TESTS = tests/test_compensation tests/test_chip
 
-.PHONY: all clean install uninstall debug deb
+.PHONY: all clean install uninstall debug deb test
 
 all: $(TARGET)
 
@@ -29,6 +30,19 @@ $(TARGET): $(SOURCES) $(HEADERS)
 # Build with debug symbols
 debug: CFLAGS += -g -DDEBUG
 debug: $(TARGET)
+
+# Unit tests. They need neither a sensor nor libwildlifesystems. A package build
+# runs them too, through dh_auto_test.
+test: $(TESTS)
+	./tests/test_compensation
+	./tests/test_chip
+
+tests/test_compensation: tests/test_compensation.c $(SRCDIR)/bme680.c $(HEADERS)
+	$(CC) $(CFLAGS) -o $@ tests/test_compensation.c $(SRCDIR)/bme680.c
+
+# Includes bme680.c itself, to put a simulated chip behind its read and write
+tests/test_chip: tests/test_chip.c $(SRCDIR)/bme680.c $(HEADERS)
+	$(CC) $(CFLAGS) -o $@ tests/test_chip.c
 
 # Install the binary and man page
 install: $(TARGET)
@@ -44,7 +58,7 @@ uninstall:
 
 # Clean build artifacts
 clean:
-	rm -f $(TARGET)
+	rm -f $(TARGET) $(TESTS)
 
 # For Debian packaging
 deb:
